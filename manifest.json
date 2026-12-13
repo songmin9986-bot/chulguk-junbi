@@ -1,0 +1,24 @@
+{
+  "name": "출국준비 — 전 세계 해외여행 올인원 플랫폼",
+  "short_name": "출국준비",
+  "description": "전 세계 199개국 비자·치안·실시간 환율·자동 여행코스·오프라인 서류 금고·긴급 SOS 올인원 여행 앱",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#f97316",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
