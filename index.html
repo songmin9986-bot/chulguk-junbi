@@ -3911,6 +3911,16 @@
       listEl.innerHTML = html;
     }
 
+    function formatStandardRate(c) {
+      if (!c || c.currencyCode === "KRW") return "국내 원화 (KRW)";
+      const r = Number(c.rateToKRW) || 0;
+      if (r <= 0) return `1 ${c.currencyCode}`;
+      if (r < 1) return `100 ${c.currencyCode} = ${(r * 100).toFixed(1)}원`;
+      if (r < 15) return `100 ${c.currencyCode} = ${Math.round(r * 100).toLocaleString()}원`;
+      if (r < 100) return `1 ${c.currencyCode} = ${r.toFixed(1)}원`;
+      return `1 ${c.currencyCode} = ${Math.round(r).toLocaleString()}원`;
+    }
+
     function renderDashboard(c) {
       const packingItems = getPackingItems(c);
       const checkedCount = packingItems.filter(item => state.checkedItems[item.key]).length;
@@ -4143,7 +4153,7 @@
               </div>
               <div class="text-right bg-white/10 backdrop-blur px-3.5 py-2 rounded-xl border border-white/15">
                 <div class="text-[11px] text-slate-300">${tUI().todayRate} (${LAST_VERIFIED})</div>
-                <div class="text-sm font-bold">${c.unitStep.toLocaleString()} ${c.currencyCode} = ${Math.round(c.unitStep * c.rateToKRW).toLocaleString()}원</div>
+                <div class="text-sm font-bold">${formatStandardRate(c)}</div>
               </div>
             </div>
 
