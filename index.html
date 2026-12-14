@@ -2648,6 +2648,8 @@
     ];
 
     const BAGGAGE_DB = [
+      { keywords: ["기내수하물", "기내수화물", "수하물규격", "수화물규격", "규격", "크기", "사이즈", "무게", "캐리어", "20인치", "기내"], name: "기내 수하물 규격 (크기·무게)", cabin: "세 변 합 115cm / 7~10kg", checked: "초과 시 위탁 전환", note: "보통 55×40×20cm 이하(20인치 이하 캐리어). 대한항공·아시아나 10kg / 제주항공·티웨이·진에어 등 LCC는 7~10kg(외항사 7kg 주의). 바퀴·손잡이 포함 크기 기준입니다." },
+      { keywords: ["위탁수하물", "위탁수화물", "수하물규격", "수화물규격", "규격", "크기", "사이즈", "무게", "캐리어", "24인치", "28인치", "위탁"], name: "위탁 수하물 규격 (크기·무게)", cabin: "기내 반입 불가 크기", checked: "세 변 합 158cm / 15~23kg", note: "24~28인치 캐리어 기준(가로+세로+높이 158cm 이내). FSC(대한항공·아시아나) 기본 23kg, LCC(저비용항공사) 기본 15kg 또는 특가 0kg(사전 추가 필수)." },
       { keywords: ["보조배터리", "배터리", "리튬"], name: "보조배터리 (리튬이온)", cabin: "가능 (필수 기내)", checked: "불가 (절대 금지)", note: "100Wh 이하 최대 5개(항공사별 상이), 단자 절연(지퍼백/테이프) 후 반드시 기내 직접 휴대. 위탁 수하물 적발 시 폐기·지연됩니다." },
       { keywords: ["고데기", "무선고데기", "매직기"], name: "유선 / 무선 고데기", cabin: "유선 가능 · 무선 주의", checked: "유선 가능 · 무선 불가", note: "유선(코드식) 고데기는 기내/위탁 모두 가능. 배터리 분리 불가능한 무선 고데기는 일본·한국 등 대부분 노선에서 기내·위탁 모두 반입 불가!" },
       { keywords: ["전자담배", "아이코스", "릴", "액상"], name: "전자담배 (기기/액상)", cabin: "기기 필수 기내", checked: "기기 불가", note: "리튬 배터리가 포함된 전자담배 기기는 반드시 기내 휴대(기내 충전·흡연 금지). 액상은 100ml 이하 용기로 1L 투명 지퍼백에 넣어야 기내 가능." },
@@ -3635,20 +3637,43 @@
       window._toastTimer = setTimeout(() => el.classList.add("hidden"), 2400);
     }
 
+    let _cachedTtsVoices = [];
+    if ("speechSynthesis" in window) {
+      _cachedTtsVoices = window.speechSynthesis.getVoices();
+      window.speechSynthesis.onvoiceschanged = () => {
+        _cachedTtsVoices = window.speechSynthesis.getVoices();
+      };
+    }
+
     function speakText(text, lang) {
+      const ua = navigator.userAgent || "";
+      if (/KAKAOTALK|Instagram|FBAN|FBAV|Line/i.test(ua)) {
+        showToast("인앱 브라우저에서는 음성이 차단될 수 있어요. Safari/Chrome으로 열어주세요.");
+      }
       if (!("speechSynthesis" in window)) {
-        showToast("이 브라우저는 음성 재생을 지원하지 않습니다.");
+        showToast("이 브라우저는 음성 재생을 지원하지 않습니다. Chrome/Safari를 이용해 주세요.");
         return;
       }
       try {
-        window.speechSynthesis.cancel();
+        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+          window.speechSynthesis.cancel();
+        }
+        const targetLang = lang || "en-US";
         const u = new SpeechSynthesisUtterance(text);
-        u.lang = lang || "en-US";
+        u.lang = targetLang;
         u.rate = 0.92;
+        const voices = _cachedTtsVoices.length ? _cachedTtsVoices : window.speechSynthesis.getVoices();
+        const prefix = targetLang.split("-")[0].toLowerCase();
+        const matched = voices.find(v => v.lang && v.lang.toLowerCase() === targetLang.toLowerCase())
+                     || voices.find(v => v.lang && v.lang.toLowerCase().startsWith(prefix));
+        if (matched) u.voice = matched;
+        u.onerror = () => {
+          showToast("음성 재생 실패: 기기 무음 모드를 해제하거나 Safari/Chrome에서 열어주세요.");
+        };
         window.speechSynthesis.speak(u);
-        showToast("현지어 음성을 재생합니다.");
+        showToast(matched ? "현지어 음성을 재생합니다." : "음성 재생을 시도합니다. (무음 모드 해제 확인)");
       } catch (e) {
-        showToast("음성 재생에 실패했습니다.");
+        showToast("음성 재생에 실패했습니다. 무음 모드 해제 후 다시 시도해 주세요.");
       }
     }
 
@@ -3911,16 +3936,6 @@
       listEl.innerHTML = html;
     }
 
-    function formatStandardRate(c) {
-      if (!c || c.currencyCode === "KRW") return "국내 원화 (KRW)";
-      const r = Number(c.rateToKRW) || 0;
-      if (r <= 0) return `1 ${c.currencyCode}`;
-      if (r < 1) return `100 ${c.currencyCode} = ${(r * 100).toFixed(1)}원`;
-      if (r < 15) return `100 ${c.currencyCode} = ${Math.round(r * 100).toLocaleString()}원`;
-      if (r < 100) return `1 ${c.currencyCode} = ${r.toFixed(1)}원`;
-      return `1 ${c.currencyCode} = ${Math.round(r).toLocaleString()}원`;
-    }
-
     function renderDashboard(c) {
       const packingItems = getPackingItems(c);
       const checkedCount = packingItems.filter(item => state.checkedItems[item.key]).length;
@@ -4153,7 +4168,7 @@
               </div>
               <div class="text-right bg-white/10 backdrop-blur px-3.5 py-2 rounded-xl border border-white/15">
                 <div class="text-[11px] text-slate-300">${tUI().todayRate} (${LAST_VERIFIED})</div>
-                <div class="text-sm font-bold">${formatStandardRate(c)}</div>
+                <div class="text-sm font-bold">${c.unitStep.toLocaleString()} ${c.currencyCode} = ${Math.round(c.unitStep * c.rateToKRW).toLocaleString()}원</div>
               </div>
             </div>
 
@@ -4571,6 +4586,43 @@
       ];
     }
 
+    function renderBaggageCardsHtml(rawQuery) {
+      const normalized = (rawQuery || "").trim().toLowerCase().replace(/수화물/g, "수하물");
+      const compact = normalized.replace(/\s+/g, "");
+      const tokens = normalized.split(/\s+/).filter(Boolean);
+      const filtered = BAGGAGE_DB.filter(b => {
+        if (!compact) return true;
+        const nameCompact = b.name.toLowerCase().replace(/\s+/g, "");
+        const noteCompact = b.note.toLowerCase().replace(/\s+/g, "");
+        if (nameCompact.includes(compact) || noteCompact.includes(compact)) return true;
+        if (b.keywords.some(k => k.includes(compact) || compact.includes(k))) return true;
+        return tokens.length > 0 && tokens.every(t =>
+          nameCompact.includes(t) || noteCompact.includes(t) || b.keywords.some(k => k.includes(t) || t.includes(k))
+        );
+      });
+      if (filtered.length === 0) {
+        return `
+          <div class="md:col-span-2 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
+            <div class="font-bold text-slate-900">🔍 '${escapeHtml(rawQuery)}' 직접 일치 항목이 없습니다.</div>
+            <div>• <b>배터리·발열체 포함:</b> 무조건 기내 휴대 (위탁 금지)</div>
+            <div>• <b>액체·젤·스프레이:</b> 100ml 초과는 위탁 수하물로 부치세요</div>
+            <div>• <b>규격 확인:</b> '기내수하물 규격' 또는 '위탁수하물 규격'을 검색해 보세요</div>
+          </div>`;
+      }
+      return filtered.slice(0, 6).map(b => `
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-1">
+            <span class="text-sm font-bold text-slate-900">${b.name}</span>
+            <div class="flex gap-1 text-[10px] font-bold">
+              <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">기내: ${b.cabin}</span>
+              <span class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-800">위탁: ${b.checked}</span>
+            </div>
+          </div>
+          <p class="text-xs text-slate-600 leading-relaxed">${b.note}</p>
+        </div>
+      `).join("");
+    }
+
     function renderChecklist(c) {
       const items = getPackingItems(c);
       const checkedCount = items.filter(it => state.checkedItems[it.key]).length;
@@ -4590,10 +4642,7 @@
         { id: "d1", tag: "D-1", title: "항공사 모바일 체크인 & 수하물 최종 점검", desc: "보조배터리·전자담배는 기내 수하물로 분리, 인천공항 스마트패스 등록" }
       ];
 
-      const bq = state.baggageQuery.trim().toLowerCase();
-      const filteredBaggage = BAGGAGE_DB.filter(b =>
-        !bq || b.name.toLowerCase().includes(bq) || b.keywords.some(k => k.includes(bq))
-      );
+      const baggageCardsHtml = renderBaggageCardsHtml(state.baggageQuery);
 
       return `
         <div class="space-y-4">
@@ -4650,30 +4699,19 @@
 
             <div class="flex flex-col sm:flex-row gap-2">
               <input id="baggageSearchInput" type="text" value="${state.baggageQuery.replace(/"/g, '&quot;')}"
-                placeholder="물건 이름 검색 (예: 보조배터리, 고데기, 액체, 김치, 라이터, 술...)"
-                class="flex-1 px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                placeholder="물건·규격 검색 (예: 기내수하물 규격, 보조배터리, 고데기, 액체, 김치...)"
+                class="flex-1 px-3.5 py-2 text-base sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
               <div class="flex flex-wrap gap-1.5">
-                ${["보조배터리", "고데기", "액체", "전자담배", "김치"].map(kw => `
-                  <button onclick="setBaggageQuery('${kw}')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-800 transition">
+                ${["기내수하물 규격", "위탁수하물 규격", "보조배터리", "고데기", "액체", "김치"].map(kw => `
+                  <button type="button" onclick="setBaggageQuery('${kw}')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-800 transition">
                     ${kw}
                   </button>
                 `).join("")}
               </div>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-              ${filteredBaggage.slice(0, 4).map(b => `
-                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
-                  <div class="flex flex-wrap items-center justify-between gap-1">
-                    <span class="text-sm font-bold text-slate-900">${b.name}</span>
-                    <div class="flex gap-1 text-[10px] font-bold">
-                      <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">기내: ${b.cabin}</span>
-                      <span class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-800">위탁: ${b.checked}</span>
-                    </div>
-                  </div>
-                  <p class="text-xs text-slate-600 leading-relaxed">${b.note}</p>
-                </div>
-              `).join("")}
+            <div id="baggageResultGrid" class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              ${baggageCardsHtml}
             </div>
           </div>
 
@@ -4989,7 +5027,7 @@
         { id: "noenglish", label: "🗣️ 영어 0% 생존" },
         { id: "insurance", label: "🏥 보험·안전여행앱" },
         { id: "officialvisa", label: "🛡️ 100% 공식 비자" },
-        { id: "longterm", label: "${tUI().dashTabs.longterm}" },
+        { id: "longterm", label: `${tUI().dashTabs.longterm}` },
         { id: "glossary", label: "📖 용어사전·서류금고" }
       ];
 
@@ -5638,9 +5676,12 @@
             })()}
           </div>
 
-          <!-- 무엇이든 질문하기 (앱 내 빠른 답변 & 가이드 바로가기) -->
-          <div class="rounded-2xl bg-sky-50/70 border border-sky-200 p-4 space-y-3">
-            <div class="font-bold text-sm text-sky-950">💬 여행 중 궁금한 점을 바로 물어보세요</div>
+          <!-- 무엇이든 질문하기 (Vercel /api/chat 자동 연동 + 오프라인 스마트 폴백) -->
+          <div id="aiAskBox" class="rounded-2xl bg-sky-50/70 border border-sky-200 p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="font-bold text-sm text-sky-950">💬 여행 중 궁금한 점을 바로 물어보세요</div>
+              <span class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white text-sky-700 border border-sky-200">✨ 실시간 AI · 오프라인 지원</span>
+            </div>
             <form id="aiAskForm" class="flex gap-2">
               <input id="aiAskInput" type="text" value="${escapeHtml(state.qaQuery)}" placeholder="예: 위탁수하물 추가 방법, 경유할 때 짐 어떻게 해요?, PNR이 뭐예요?, 영어 못할때" class="flex-1 px-3.5 py-2 text-xs sm:text-sm bg-white border border-sky-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500" />
               <button type="submit" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-bold whitespace-nowrap">질문하기</button>
@@ -5880,12 +5921,16 @@
           savePersisted();
           renderAll();
         });
-        document.getElementById("baggageSearchInput").addEventListener("input", e => {
-          state.baggageQuery = e.target.value;
-          renderAll();
-          const bEl = document.getElementById("baggageSearchInput");
-          if (bEl) { bEl.focus(); bEl.selectionStart = bEl.selectionEnd = bEl.value.length; }
-        });
+        const bagInputEl = document.getElementById("baggageSearchInput");
+        if (bagInputEl) {
+          const updateBagGrid = () => {
+            state.baggageQuery = bagInputEl.value;
+            const grid = document.getElementById("baggageResultGrid");
+            if (grid) grid.innerHTML = renderBaggageCardsHtml(state.baggageQuery);
+          };
+          bagInputEl.addEventListener("input", updateBagGrid);
+          bagInputEl.addEventListener("compositionend", updateBagGrid);
+        }
         document.getElementById("packingForm").addEventListener("submit", e => {
           e.preventDefault();
           const val = document.getElementById("packingInput").value.trim();
@@ -6136,13 +6181,50 @@
         showToast("복사 기능을 지원하지 않는 환경입니다.");
       }
     };
-    window.askQuickQuestion = function(q) {
+    window.askQuickQuestion = async function(q) {
       const c = getActiveCountry();
       state.qaQuery = q;
-      state.qaAnswer = answerQuickQuestion(q, c);
       state.activeTab = "ai";
+
+      if (navigator.onLine && !state.offlineTestMode) {
+        state.qaAnswer = {
+          title: "⏳ 출국준비 AI가 답변을 작성 중입니다...",
+          body: `'${q}'에 대한 ${c.name} 맞춤 답변을 불러오고 있습니다.`,
+          actionLabel: "한눈에 보기로 돌아가기",
+          actionFn: "switchTab('dashboard')"
+        };
+        renderAll();
+        const box = document.getElementById("aiAskBox");
+        if (box) box.scrollIntoView({ behavior: "smooth", block: "center" });
+
+        try {
+          const res = await fetch("/api/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ question: q, country: c.name })
+          });
+          const data = await res.json();
+          if (data && data.ok && data.reply) {
+            state.qaAnswer = {
+              title: `🤖 출국준비 AI 답변 (${c.flag} ${c.name})`,
+              body: data.reply,
+              actionLabel: "공항·경유·용어 가이드 보기 →",
+              actionFn: "openGuideSection('airport')"
+            };
+            renderAll();
+            const boxAfter = document.getElementById("aiAskBox");
+            if (boxAfter) boxAfter.scrollIntoView({ behavior: "smooth", block: "center" });
+            return;
+          }
+        } catch (err) {
+          // 서버 미설정·한도 초과·네트워크 오류 시 아래 오프라인 스마트 답변으로 자동 전환
+        }
+      }
+
+      state.qaAnswer = answerQuickQuestion(q, c);
       renderAll();
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      const box = document.getElementById("aiAskBox");
+      if (box) box.scrollIntoView({ behavior: "smooth", block: "center" });
     };
     window.toggleAllDirectory = function() {
       const drawer = document.getElementById("allCountriesDrawer");
@@ -6198,7 +6280,14 @@
     };
     window.setBaggageQuery = function(kw) {
       state.baggageQuery = kw;
-      renderAll();
+      const bEl = document.getElementById("baggageSearchInput");
+      const grid = document.getElementById("baggageResultGrid");
+      if (bEl && grid) {
+        bEl.value = kw;
+        grid.innerHTML = renderBaggageCardsHtml(kw);
+      } else {
+        renderAll();
+      }
     };
     window.removeCustomPacking = function(countryId, idx) {
       state.customPackingByCountry[countryId].splice(idx, 1);
